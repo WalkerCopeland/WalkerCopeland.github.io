@@ -25,15 +25,28 @@ try {
 
   New-Item -ItemType Directory -Force $dataFolder | Out-Null
 
-  # Work on a temporary copy so OneDrive can't block Excel
-  $tmpFile = Join-Path $env:TEMP "website-data-copy.xlsx"
-  Copy-Item $excelFile $tmpFile -Force
-  Log "Copied workbook"
-
   $excel = New-Object -ComObject Excel.Application
   $excel.Visible = $false
   $excel.DisplayAlerts = $false
   $excel.AskToUpdateLinks = $false
+
+  # Open the real workbook briefly so OneDrive/AutoSave can write any pending
+  # edits to the file on disk, then close it. If this fails, carry on anyway.
+  try {
+    $live = $excel.Workbooks.Open($excelFile)
+    Log "Opened live workbook to sync"
+    Start-Sleep -Seconds 30      # increase this if edits still don't show up
+    $live.Close($true)
+    Log "Closed live workbook"
+    Start-Sleep -Seconds 5
+  } catch {
+    Log "WARNING: could not sync live workbook: $($_.Exception.Message)"
+  }
+
+  # Work on a temporary copy so OneDrive can't block Excel
+  $tmpFile = Join-Path $env:TEMP "website-data-copy.xlsx"
+  Copy-Item $excelFile $tmpFile -Force
+  Log "Copied workbook"
 
   $wb = $excel.Workbooks.Open($tmpFile, 0, $true)
   Log "Opened workbook"
